@@ -52,3 +52,30 @@ func TestValidatePostgresChannel(t *testing.T) {
 	require.Error(t, validatePostgresChannel(""))
 	require.Error(t, validatePostgresChannel(strings.Repeat("z", 64)))
 }
+
+func TestValidateMigrationsTable(t *testing.T) {
+	for _, name := range []string{"azync_migrations", "my_schema.azync_migrations", "_t", "S.T"} {
+		t.Run("valid/"+name, func(t *testing.T) {
+			require.NoError(t, validateMigrationsTable(name))
+		})
+	}
+
+	invalid := []string{
+		"",
+		".",
+		"schema.",
+		".table",
+		"a.b.c",
+		"t; DROP TABLE azync_jobs",
+		"t (id int); --",
+		"\"quoted\"",
+		"has space",
+		strings.Repeat("a", 64),
+		"s." + strings.Repeat("a", 64),
+	}
+	for _, name := range invalid {
+		t.Run("invalid", func(t *testing.T) {
+			require.ErrorIs(t, validateMigrationsTable(name), errInvalidMigrationsTable)
+		})
+	}
+}

@@ -21,6 +21,9 @@ var migrationFiles embed.FS
 // there; the version-tracking table is the configured MigrationsTable (default
 // azync_migrations).
 func (s *Store) Migrate(ctx context.Context) error {
+	if err := validateMigrationsTable(s.migrationsTable); err != nil {
+		return err
+	}
 	if s.schema != "" {
 		if err := validatePostgresIdentifier(s.schema); err != nil {
 			return err

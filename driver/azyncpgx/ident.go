@@ -1,6 +1,9 @@
 package azyncpgx
 
-import "errors"
+import (
+	"errors"
+	"strings"
+)
 
 // maxPostgresIdentifierBytes is PostgreSQL's unquoted-identifier length limit.
 // Schema, channel and migration-table names are validated against it before
@@ -31,6 +34,25 @@ func validatePostgresIdentifier(name string) error {
 func validatePostgresChannel(name string) error {
 	if !isPostgresIdentifier(name) {
 		return errInvalidChannel
+	}
+	return nil
+}
+
+// errInvalidMigrationsTable is returned for a migrations table name that is not
+// a legal unquoted identifier, optionally qualified by one schema.
+var errInvalidMigrationsTable = errors.New("azyncpgx: invalid migrations table name")
+
+// validateMigrationsTable reports whether name is safe to hand to goose as its
+// version-tracking table. goose interpolates the name into its statements
+// verbatim, so it is held to "table" or "schema.table" where each part is a
+// legal unquoted identifier — nothing else may reach the backend.
+func validateMigrationsTable(name string) error {
+	schema, table, qualified := strings.Cut(name, ".")
+	if !qualified {
+		schema, table = table, schema
+	}
+	if (qualified && !isPostgresIdentifier(schema)) || !isPostgresIdentifier(table) {
+		return errInvalidMigrationsTable
 	}
 	return nil
 }

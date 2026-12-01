@@ -15,12 +15,12 @@ jobs:
     steps:
       - name: Generate App token
         id: app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         with:
           client-id: ${{ secrets.GH_APP_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
 
-      - uses: googleapis/release-please-action@v5
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5
         id: release
         with:
           config-file: release-please-config.json
@@ -37,12 +37,17 @@ jobs:
         if: ${{ steps.release.outputs.release_created }}
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          # Passed through the environment, never expanded into the script
+          # text: a tag name is data and must not be able to become shell.
+          REPOSITORY: ${{ github.repository }}
+          TAG_NAME: ${{ steps.release.outputs.tag_name }}
+          RELEASE_SHA: ${{ steps.release.outputs.sha }}
         run: |
-          REF="refs/tags/driver/azyncpgx/${{ steps.release.outputs.tag_name }}"
+          REF="refs/tags/driver/azyncpgx/${TAG_NAME}"
           set +e
-          out=$(gh api "repos/${{ github.repository }}/git/refs" \
+          out=$(gh api "repos/${REPOSITORY}/git/refs" \
             -f ref="${REF}" \
-            -f sha="${{ steps.release.outputs.sha }}" 2>&1)
+            -f sha="${RELEASE_SHA}" 2>&1)
           code=$?
           set -e
           if [ "${code}" -eq 0 ]; then
