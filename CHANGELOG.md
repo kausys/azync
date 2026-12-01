@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.14](https://github.com/kausys/azync/compare/v0.0.13...v0.0.14) (2026-12-01)
+
+
+### Bug Fixes
+
+* **security:** raise Go floor to 1.27.4, validate migrations table, harden CI and examples ([#31](https://github.com/kausys/azync/issues/31)) ([f9c0858](https://github.com/kausys/azync/commit/f9c0858a835c24449e9341c9a2af9e5cf9055aca))
+
 ## [0.0.13](https://github.com/kausys/azync/compare/v0.0.12...v0.0.13) (2026-10-12)
 
 
