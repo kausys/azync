@@ -75,7 +75,8 @@ func WithNotifyChannel(channel string) Option {
 }
 
 // WithMigrationsTable overrides the goose version-tracking table name (default
-// azync_migrations).
+// azync_migrations). It must be an unquoted identifier, optionally qualified
+// by one schema; Migrate rejects anything else.
 func WithMigrationsTable(table string) Option {
 	return func(s *Store) { s.migrationsTable = table }
 }
@@ -165,6 +166,12 @@ func open(dsn string, cfg driver.Config) (driver.Store, error) {
 	}
 	if cfg.NotifyChannel != "" {
 		if err := validatePostgresChannel(cfg.NotifyChannel); err != nil {
+			return nil, err
+		}
+	}
+
+	if cfg.MigrationsTable != "" {
+		if err := validateMigrationsTable(cfg.MigrationsTable); err != nil {
 			return nil, err
 		}
 	}

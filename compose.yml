@@ -6,7 +6,9 @@ services:
       POSTGRES_PASSWORD: azync
       POSTGRES_DB: azync
     ports:
-      - "5433:5432"
+      # Loopback only: the dev credentials below must not be reachable from the
+      # network the host is on.
+      - "127.0.0.1:5433:5432"
     # Gives `docker compose up --wait` (run.sh db-up) a real readiness signal.
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U azync -d azync"]

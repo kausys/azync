@@ -39,7 +39,14 @@ import (
 //nolint:gosec // not a credential leak: matches compose.yml's dev-only DB
 const defaultDSN = "postgres://azync:azync@localhost:5433/azync?sslmode=disable"
 
-const listenAddr = ":8091"
+// listenAddr is loopback only: the stream is unauthenticated, so the example
+// must not publish job kinds and ids to whatever network the host is on.
+const listenAddr = "127.0.0.1:8091"
+
+// maxStreams bounds concurrent SSE subscribers. Each holds a goroutine and a
+// subscription for as long as the client stays connected, so an unbounded
+// endpoint lets any client exhaust the process by opening connections.
+const maxStreams = 64
 
 // tickJob is the traffic generator's job: enqueued every couple of seconds so
 // the stream always has lifecycle transitions to show.
@@ -119,7 +126,17 @@ func run() error {
 	mux.HandleFunc("GET /stream", streamHandler(w))
 	mux.HandleFunc("GET /", pageHandler)
 
-	server := &http.Server{Addr: listenAddr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	// No ReadTimeout or WriteTimeout: /stream is long-lived by design and
+	// both deadlines span the whole response. Header reads and idle
+	// keep-alives are bounded so a slow or silent client cannot hold a
+	// connection open for free.
+	server := &http.Server{
+		Addr:              listenAddr,
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+	}
 	go func() {
 		<-ctx.Done()
 		// The parent ctx is already cancelled here; a fresh deadline is the
@@ -141,7 +158,15 @@ func run() error {
 // subscription is scoped to the request context, so a departing browser tears
 // its subscription down with it.
 func streamHandler(w *watch.Watcher) http.HandlerFunc {
+	slots := make(chan struct{}, maxStreams)
 	return func(rw http.ResponseWriter, r *http.Request) {
+		select {
+		case slots <- struct{}{}:
+			defer func() { <-slots }()
+		default:
+			http.Error(rw, "too many streams", http.StatusServiceUnavailable)
+			return
+		}
 		ch, err := w.Watch(r.Context(), watch.Filter{})
 		if err != nil {
 			http.Error(rw, "change stream unavailable", http.StatusServiceUnavailable)
@@ -154,6 +179,7 @@ func streamHandler(w *watch.Watcher) http.HandlerFunc {
 		}
 		rw.Header().Set("Content-Type", "text/event-stream")
 		rw.Header().Set("Cache-Control", "no-cache")
+		rw.Header().Set("X-Content-Type-Options", "nosniff")
 		// Tells buffering proxies (nginx) to pass events through immediately.
 		rw.Header().Set("X-Accel-Buffering", "no")
 
@@ -188,6 +214,10 @@ func streamHandler(w *watch.Watcher) http.HandlerFunc {
 // one line per hint, resets highlighted.
 func pageHandler(rw http.ResponseWriter, _ *http.Request) {
 	rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+	rw.Header().Set("X-Content-Type-Options", "nosniff")
+	rw.Header().Set("X-Frame-Options", "DENY")
+	rw.Header().Set("Content-Security-Policy",
+		"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'")
 	_, _ = fmt.Fprint(rw, `<!doctype html>
 <title>azync watch</title>
 <style>
